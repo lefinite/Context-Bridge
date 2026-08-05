@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="360" viewBox="0 0 1200 360" role="img" aria-labelledby="heroTitle heroDesc">
+  <title id="heroTitle">ContextBridge — 在网页上点选元素，一键导出给 AI 的精确描述</title>
+  <desc id="heroDesc">ContextBridge 是一个 Chrome 扩展。右侧演示了一个「提交」按钮被四角选择框拾取、并标注出 CSS 选择器 button#submit-btn 的场景。</desc>
+
+  <defs>
+    <radialGradient id="heroGlow" cx="50%" cy="46%" r="58%">
+      <stop offset="0%" stop-color="#6366f1" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#6366f1" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <rect width="1200" height="360" rx="26" fill="#0d0f14"/>
+
+  <!-- ── LEFT: title block ─────────────────────────────── -->
+  <g transform="translate(64 60)">
+    <!-- selection-frame motif (the product's own icon glyph) -->
+    <g stroke="#818cf8" stroke-width="2.6" fill="none" stroke-linecap="round">
+      <path d="M8 17 L8 8 L17 8"/>
+      <path d="M19 8 L28 8 L28 17"/>
+      <path d="M28 19 L28 28 L19 28"/>
+      <path d="M17 28 L8 28 L8 19"/>
+    </g>
+    <circle cx="18" cy="18" r="3" fill="#818cf8"/>
+
+    <text x="0" y="62" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" letter-spacing="2.5" font-weight="600" fill="#8892a6">CHROME EXTENSION · MANIFEST V3</text>
+
+    <text x="0" y="120" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif" font-size="56" font-weight="700" fill="#f2f4fa">ContextBridge</text>
+
+    <text x="0" y="158" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif" font-size="20" font-weight="500" fill="#c4cad8">在网页上点选任意元素</text>
+    <text x="0" y="186" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif" font-size="20" font-weight="500" fill="#c4cad8">一键导出给 AI 的精确描述</text>
+
+    <!-- version badge -->
+    <g font-family="ui-monospace, SFMono-Regular, Menlo, monospace">
+      <rect x="0" y="212" width="86" height="28" rx="8" fill="#161b26" stroke="#28313f"/>
+      <text x="43" y="226" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="600" fill="#c8cfdb">v0.1.0</text>
+    </g>
+
+    <!-- shortcut keycaps + label -->
+    <g transform="translate(98 212)">
+      <rect x="0" y="0" width="200" height="28" rx="8" fill="#161b26" stroke="#28313f"/>
+      <g font-family="-apple-system, 'Segoe UI', sans-serif" fill="#dfe4ee">
+        <rect x="12" y="5" width="22" height="18" rx="5" fill="#0e131d" stroke="#3a4456"/>
+        <text x="23" y="14" text-anchor="middle" dominant-baseline="central" font-size="13">⌘</text>
+        <rect x="40" y="5" width="22" height="18" rx="5" fill="#0e131d" stroke="#3a4456"/>
+        <text x="51" y="14" text-anchor="middle" dominant-baseline="central" font-size="13">⇧</text>
+        <rect x="68" y="5" width="22" height="18" rx="5" fill="#0e131d" stroke="#3a4456"/>
+        <text x="79" y="14" text-anchor="middle" dominant-baseline="central" font-size="12.5" font-weight="700">A</text>
+      </g>
+      <text x="100" y="14" dominant-baseline="central" font-family="-apple-system, 'PingFang SC', sans-serif" font-size="12.5" fill="#8892a6">开启标注</text>
+    </g>
+  </g>
+
+  <!-- ── RIGHT: proof — a web element being picked ────── -->
+  <g transform="translate(728 44)">
+    <rect x="0" y="0" width="408" height="272" rx="18" fill="url(#heroGlow)"/>
+    <rect x="0" y="0" width="408" height="272" rx="18" fill="#141925" stroke="#26303f" stroke-width="1.5"/>
+
+    <!-- window chrome -->
+    <circle cx="22" cy="24" r="5" fill="#3a4150"/>
+    <circle cx="40" cy="24" r="5" fill="#3a4150"/>
+    <circle cx="58" cy="24" r="5" fill="#3a4150"/>
+    <rect x="86" y="14" width="298" height="22" rx="7" fill="#0e131d" stroke="#1f2733"/>
+    <circle cx="100" cy="25" r="2.5" fill="#5b6478"/>
+    <text x="110" y="25" dominant-baseline="central" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" fill="#5b6478">app.example.com/admin</text>
+    <line x1="16" y1="48" x2="392" y2="48" stroke="#1f2733" stroke-width="1"/>
+
+    <!-- faux page content -->
+    <rect x="28" y="64" width="120" height="12" rx="4" fill="#2d3547"/>
+    <rect x="28" y="86" width="210" height="8" rx="4" fill="#262e3c"/>
+
+    <!-- selector label -->
+    <rect x="114" y="104" width="180" height="24" rx="7" fill="#4f46e5"/>
+    <text x="204" y="116" text-anchor="middle" dominant-baseline="central" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="#ffffff">button#submit-btn</text>
+
+    <!-- picked element (the “提交” button) -->
+    <rect x="120" y="142" width="168" height="50" rx="11" fill="#6366f1"/>
+    <text x="204" y="167" text-anchor="middle" dominant-baseline="central" font-family="-apple-system, 'PingFang SC', sans-serif" font-size="18" font-weight="600" fill="#ffffff">提交</text>
+
+    <!-- four-corner selection frame -->
+    <g stroke="#aab4fc" stroke-width="2.6" fill="none" stroke-linecap="round">
+      <path d="M114 151 L114 136 L129 136"/>
+      <path d="M279 136 L294 136 L294 151"/>
+      <path d="M294 183 L294 198 L279 198"/>
+      <path d="M129 198 L114 198 L114 183"/>
+    </g>
+
+    <text x="204" y="216" text-anchor="middle" dominant-baseline="central" font-family="-apple-system, 'PingFang SC', sans-serif" font-size="12" fill="#5b6478">悬停高亮 · 点击拾取</text>
+  </g>
+</svg>
