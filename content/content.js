@@ -14,8 +14,11 @@
   if (window.__annoContentLoaded) return;
   window.__annoContentLoaded = true;
 
-  // ── 页面标识 ──────────────────────────────────────────────
-  const PAGE_URL = location.href;
+  // ── 页面标识（动态读取，兼容 SPA 路由切换） ────────────────
+  const FRAME_TOKEN = 'cb_' + Math.random().toString(36).slice(2, 10);
+  const IS_TOP_FRAME = (function () {
+    try { return window === window.top; } catch (_) { return false; }
+  })();
 
   /** 与侧栏共用的页面键，保证两侧写同一份存储。 */
   function pageKeyOf(href) {
@@ -26,7 +29,20 @@
       return (href || location.href).split('#')[0];
     }
   }
-  const PAGE_KEY = pageKeyOf(PAGE_URL);
+
+  function getCurrentPageUrl() {
+    return location.href;
+  }
+
+  function getCurrentPageKey() {
+    return pageKeyOf(location.href);
+  }
+
+  function getStoragePageKey() {
+    if (IS_TOP_FRAME) return getCurrentPageKey();
+    return state.topPageKey || getCurrentPageKey();
+  }
+
   const STORAGE_PREFIX = 'anno:list:';
 
   // ── 状态 ──────────────────────────────────────────────────
@@ -36,10 +52,10 @@
     lastHoverSelector: '',
     hoverRaf: 0,
     pendingHoverTarget: null,
-    forcedHoverTarget: null,
-    forcedHoverPoint: null,
-    pendingAnnotation: null, // { selector, meta, element, context, existingIdx }
-    topPageKey: PAGE_KEY,
+    pendingAnnotation: null, // { selector, meta, element, context, existingIdx, draftDirty }
+    topPageKey: '',
+    focusRaf: 0,
+    focusTimer: 0,
   };
 
   // ── 选择器构建（移植自 readifyapp） ───────────────────────
@@ -235,54 +251,6 @@
     return score;
   }
 
-  function containsPoint(el, x, y) {
-    const rect = getVisibleRect(el);
-    if (!rect) return false;
-    return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
-  }
-
-  function pushUnique(list, el) {
-    if (!el || list.indexOf(el) >= 0) return;
-    list.push(el);
-  }
-
-  function getPointSelectionCandidates(x, y, rawTarget) {
-    const candidates = [];
-    const seen = [];
-    let pointElements = [];
-
-    if (typeof document.elementsFromPoint === 'function') {
-      pointElements = document.elementsFromPoint(x, y);
-    }
-    if (rawTarget) pointElements.unshift(rawTarget);
-
-    pointElements.forEach(function (pointElement) {
-      const chain = [];
-      let current = pointElement && pointElement.nodeType === 3 ? pointElement.parentElement : pointElement;
-      while (current && current !== document.body && current !== document.documentElement) {
-        if (seen.indexOf(current) < 0 && containsPoint(current, x, y)) {
-          chain.push(current);
-          seen.push(current);
-        }
-        current = current.parentElement;
-      }
-
-      chain.forEach(function (el) {
-        if (isSemanticTarget(el) || (!isContainerLike(el) && getVisibleRect(el))) {
-          pushUnique(candidates, el);
-        }
-      });
-
-      chain.forEach(function (el) {
-        if (getCompositeControlScore(el) > 0) {
-          pushUnique(candidates, el);
-        }
-      });
-    });
-
-    return candidates;
-  }
-
   function isContainerLike(el) {
     if (!el || el.nodeType !== 1) return true;
     const rect = el.getBoundingClientRect();
@@ -390,6 +358,33 @@
     'text-align', 'line-height', 'text-decoration'
   ];
 
+  function isNoisyDefaultStyle(prop, val) {
+    if (!val) return true;
+    switch (prop) {
+      case 'position': return val === 'static';
+      case 'top':
+      case 'left':
+      case 'right':
+      case 'bottom':
+      case 'z-index': return val === 'auto';
+      case 'opacity': return val === '1';
+      case 'margin':
+      case 'padding': return val === '0px';
+      case 'border-radius': return val === '0px';
+      case 'border': return /^0px\s+none\b/.test(val);
+      case 'background-color': return val === 'rgba(0, 0, 0, 0)' || val === 'transparent';
+      case 'overflow': return val === 'visible';
+      case 'gap': return val === 'normal' || val === '0px';
+      case 'grid-template-columns': return val === 'none';
+      case 'flex-direction': return val === 'row';
+      case 'align-items':
+      case 'justify-content': return val === 'normal';
+      case 'text-decoration': return /^none\b/.test(val);
+      case 'text-align': return val === 'start';
+      default: return false;
+    }
+  }
+
   function captureElementContext(el) {
     if (!el || el.nodeType !== 1) return null;
 
@@ -398,19 +393,23 @@
       : el.outerHTML;
 
     const computedStyle = window.getComputedStyle(el);
+    const displayVal = computedStyle.getPropertyValue('display');
+    const isFlexOrGrid = displayVal.indexOf('flex') >= 0 || displayVal.indexOf('grid') >= 0;
+    const isPositioned = computedStyle.getPropertyValue('position') !== 'static';
+
     const relevantStyles = {};
     STYLE_PROPS.forEach(function (prop) {
+      if (!isFlexOrGrid && (prop === 'flex-direction' || prop === 'align-items' || prop === 'justify-content' || prop === 'gap' || prop === 'grid-template-columns')) {
+        return;
+      }
+      if (!isPositioned && (prop === 'top' || prop === 'left' || prop === 'right' || prop === 'bottom' || prop === 'z-index')) {
+        return;
+      }
       const val = computedStyle.getPropertyValue(prop);
-      if (val) relevantStyles[prop] = val;
+      if (val && !isNoisyDefaultStyle(prop, val)) {
+        relevantStyles[prop] = val;
+      }
     });
-
-    const parentElement = el.parentElement;
-    let parentHtmlSnippet = '';
-    if (parentElement && parentElement !== document.body && parentElement !== document.documentElement) {
-      parentHtmlSnippet = parentElement.outerHTML.length > 1000
-        ? parentElement.outerHTML.substring(0, 1000) + '...'
-        : parentElement.outerHTML;
-    }
 
     const tag = el.tagName.toLowerCase();
     const attributes = {};
@@ -418,7 +417,6 @@
       if (
         !attr.name.startsWith('data-anno') &&
         !attr.name.startsWith('__anno') &&
-        attr.name !== 'data-anno-hover' &&
         attr.name !== 'class' &&
         attr.name !== 'style'
       ) {
@@ -447,7 +445,6 @@
       attributes: attributes,
       childCount: el.children.length,
       htmlSnippet: htmlSnippet,
-      parentHtmlSnippet: parentHtmlSnippet,
       relevantStyles: relevantStyles,
       rect: {
         left: Math.round(rect.left),
@@ -458,10 +455,11 @@
     };
   }
 
-  // ── Shadow DOM overlay：悬停高亮框 + 标注弹窗 ────────────────
+  // ── Shadow DOM overlay：悬停高亮框 + 选中高亮框 + 标注弹窗 ────
   let overlayHost = null;
   let shadowRoot = null;
   let hoverBox = null;
+  let selectedBox = null;
   let dialog = null;
   let injectedPageStyle = null;
 
@@ -477,94 +475,114 @@
       color: #1f2937;
     }
 
-    .anno-hover-box {
+    .anno-hover-box,
+    .anno-selected-box {
       position: absolute; display: none;
       border: 2px solid rgba(99, 102, 241, 0.95);
-      border-radius: 8px;
+      border-radius: 6px;
       background: rgba(99, 102, 241, 0.08);
-      box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.16), 0 12px 28px rgba(79, 70, 229, 0.18);
+      box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.16), 0 8px 20px rgba(79, 70, 229, 0.16);
       pointer-events: none;
     }
+    .anno-selected-box {
+      border-color: #4f46e5;
+      background: rgba(99, 102, 241, 0.10);
+      box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.22), 0 10px 24px rgba(79, 70, 229, 0.20);
+    }
+    .anno-selected-box.is-pulse {
+      animation: annoFocusPulse 0.45s cubic-bezier(.16,1,.3,1);
+    }
+    @keyframes annoFocusPulse {
+      0% { box-shadow: 0 0 0 10px rgba(99, 102, 241, 0.35); }
+      100% { box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.22), 0 10px 24px rgba(79, 70, 229, 0.20); }
+    }
+
     .anno-hover-box__label {
       position: absolute; left: -2px; bottom: calc(100% + 6px);
       max-width: min(360px, 90vw);
-      padding: 5px 8px; border-radius: 7px;
+      padding: 4px 8px; border-radius: 6px;
       background: rgba(67, 56, 202, 0.96); color: #fff;
       font-size: 11px; font-weight: 600; line-height: 1.25;
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-      box-shadow: 0 8px 18px rgba(67, 56, 202, 0.22);
+      box-shadow: 0 6px 16px rgba(67, 56, 202, 0.24);
+    }
+    .anno-hover-box__label.is-below {
+      bottom: auto; top: calc(100% + 6px);
+    }
+    .anno-hover-box__label.is-inside {
+      bottom: auto; top: 6px; left: 6px;
+    }
+    .anno-hover-box__label.is-right {
+      left: auto; right: -2px;
     }
 
     .anno-dialog {
       position: absolute; display: none;
-      flex-direction: column; gap: 8px;
-      width: min(340px, calc(100vw - 32px));
-      padding: 12px;
-      background: rgba(255, 255, 255, 0.92);
+      align-items: flex-end; gap: 6px;
+      width: min(300px, calc(100vw - 24px));
+      padding: 6px 6px 6px 12px;
+      background: rgba(255, 255, 255, 0.98);
       backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
-      border: 1px solid rgba(229, 231, 235, 0.8);
+      border: 1px solid rgba(15, 23, 42, 0.10);
       border-radius: 14px;
-      box-shadow: 0 12px 30px -4px rgba(0,0,0,.08), 0 20px 40px -8px rgba(0,0,0,.12), inset 0 1px 0 0 rgba(255,255,255,.6);
+      box-shadow: 0 10px 28px -4px rgba(15, 23, 42, 0.14), 0 4px 10px -2px rgba(15, 23, 42, 0.06);
       pointer-events: auto;
-      animation: annoDialogIn .18s cubic-bezier(.16,1,.3,1);
+      transition: border-color .15s ease, box-shadow .15s ease;
+      animation: annoDialogIn .14s cubic-bezier(.16,1,.3,1);
     }
-    @keyframes annoDialogIn { from { opacity:0; transform: translateY(6px) scale(.97);} to {opacity:1; transform:none;} }
-
-    .anno-dialog__header { display:flex; align-items:center; justify-content:space-between; gap:8px; }
-    .anno-dialog__badge {
-      display:flex; align-items:center; gap:6px; min-width:0;
-      background: rgba(99,102,241,.06); border:1px solid rgba(99,102,241,.14);
-      padding:3px 8px; border-radius:6px; color:#4f46e5; max-width:calc(100% - 28px);
+    .anno-dialog:focus-within {
+      border-color: rgba(99, 102, 241, 0.55);
+      box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.14), 0 10px 28px -4px rgba(15, 23, 42, 0.14);
     }
-    .anno-dialog__badge svg { flex-shrink:0; opacity:.85; }
-    .anno-dialog__selector {
-      font-family: "SF Mono","Fira Code",ui-monospace,Menlo,Consolas,monospace;
-      font-size: 11.5px; font-weight:550;
-      white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
-      cursor:pointer; user-select:none; min-width:0;
-    }
-    .anno-dialog__selector:hover { text-decoration:underline; opacity:.9; }
-    .anno-dialog__close {
-      flex-shrink:0; width:22px; height:22px; border-radius:50%;
-      border:none; background:transparent; color:#6b7280; cursor:pointer;
-      display:flex; align-items:center; justify-content:center; transition: all .15s ease;
-    }
-    .anno-dialog__close:hover { background: rgba(0,0,0,.06); color:#1f2937; }
+    @keyframes annoDialogIn { from { opacity:0; transform: translateY(4px) scale(.98);} to {opacity:1; transform:none;} }
 
     .anno-dialog__textarea {
-      width:100%; min-height:64px; resize:vertical;
-      border:1px solid #e5e7eb; border-radius:8px; padding:8px 10px;
-      font: inherit; font-size:13px; line-height:1.5; color:#1f2937;
-      background:#fff; outline:none;
+      flex: 1;
+      min-width: 0;
+      min-height: 28px;
+      max-height: 160px;
+      resize: none;
+      border: none;
+      padding: 4px 0;
+      font: inherit;
+      font-size: 13.5px;
+      line-height: 20px;
+      color: #111827;
+      background: transparent;
+      outline: none;
+      overflow-y: auto;
     }
-    .anno-dialog__textarea:focus { border-color:#6366f1; box-shadow:0 0 0 3px rgba(99,102,241,.16); }
+    .anno-dialog__textarea::placeholder { color: #9ca3af; }
 
-    .anno-dialog__info {
-      display:none; flex-direction:column; gap:3px;
-      max-height:150px; overflow:auto;
-      background:#f9fafb; border:1px solid #f0f0f3; border-radius:8px; padding:8px 10px;
-      font-family: "SF Mono","Fira Code",ui-monospace,Menlo,Consolas,monospace;
-      font-size:11px; line-height:1.5; color:#4b5563;
+    .anno-dialog__save {
+      flex-shrink: 0;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      border: none;
+      padding: 0;
+      background: #6366f1;
+      color: #fff;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: background .15s ease, transform .1s ease, opacity .15s ease;
     }
-    .anno-dialog__info b { color:#374151; font-weight:600; }
-    .anno-dialog__info-row { word-break:break-all; }
-
-    .anno-dialog__footer { display:flex; justify-content:flex-end; align-items:center; gap:8px; }
-    .anno-dialog__actions { display:flex; gap:8px; }
-    .anno-btn {
-      display:inline-flex; align-items:center; justify-content:center; gap:4px;
-      height:30px; padding:0 12px; font-size:12.5px; font-weight:600;
-      border-radius:8px; border:1px solid transparent; cursor:pointer; white-space:nowrap;
-      transition: all .15s ease;
+    .anno-dialog__save:hover { background: #4f46e5; }
+    .anno-dialog__save:active { transform: scale(.92); }
+    .anno-dialog__save.is-empty {
+      background: #e5e7eb;
+      color: #fff;
     }
-    .anno-btn--ghost { background:transparent; border-color:#e5e7eb; color:#4b5563; }
-    .anno-btn--ghost:hover { background:#f9fafb; border-color:#d1d5db; }
-    .anno-btn--primary { background:#6366f1; border-color:#6366f1; color:#fff; }
-    .anno-btn--primary:hover { background:#4f46e5; border-color:#4f46e5; box-shadow:0 4px 10px rgba(99,102,241,.3); transform: translateY(-1px); }
+    .anno-dialog__save.is-empty:hover { background: #d1d5db; }
   `;
 
   function ensureOverlay() {
-    if (overlayHost && shadowRoot) return;
+    if (overlayHost && shadowRoot && overlayHost.isConnected) return;
+    // 清理扩展热重载后可能残留的旧版遮罩层
+    const staleHost = document.getElementById('__anno_overlay_host__');
+    if (staleHost && staleHost !== overlayHost) staleHost.remove();
     overlayHost = document.createElement('div');
     overlayHost.id = '__anno_overlay_host__';
     overlayHost.style.cssText = 'all:initial;position:fixed;inset:0;width:0;height:0;overflow:visible;border:0;margin:0;padding:0;z-index:2147483646;';
@@ -583,40 +601,60 @@
     hoverBox.innerHTML = '<div class="anno-hover-box__label"></div>';
     root.appendChild(hoverBox);
 
+    selectedBox = document.createElement('div');
+    selectedBox.className = 'anno-selected-box';
+    selectedBox.innerHTML = '<div class="anno-hover-box__label"></div>';
+    root.appendChild(selectedBox);
+
     dialog = document.createElement('div');
     dialog.className = 'anno-dialog';
     dialog.innerHTML = `
-      <div class="anno-dialog__header">
-        <div class="anno-dialog__badge" title="点击复制 CSS 选择器">
-          <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
-          <span class="anno-dialog__selector"></span>
-        </div>
-        <button class="anno-dialog__close" title="取消 (Esc)" type="button">
-          <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-        </button>
-      </div>
-      <textarea class="anno-dialog__textarea" placeholder="描述对这个元素的需求 / 修改建议...&#10;例如：把按钮文字改成「保存」并加 loading 状态" rows="3"></textarea>
-      <div class="anno-dialog__info"></div>
-      <div class="anno-dialog__footer">
-        <div class="anno-dialog__actions">
-          <button class="anno-btn anno-btn--ghost anno-dialog__copy" type="button" title="立即复制该元素信息">复制信息</button>
-          <button class="anno-btn anno-btn--primary anno-dialog__save" type="button">保存到侧栏</button>
-        </div>
-      </div>
+      <textarea class="anno-dialog__textarea" placeholder="添加标注…" rows="1"></textarea>
+      <button class="anno-dialog__save is-empty" type="button" title="保存 (Enter)">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>
+      </button>
     `;
     root.appendChild(dialog);
 
-    dialog.querySelector('.anno-dialog__close').addEventListener('click', cancelAnnotation);
     dialog.querySelector('.anno-dialog__save').addEventListener('click', saveCurrentAnnotation);
-    dialog.querySelector('.anno-dialog__copy').addEventListener('click', copyCurrentContext);
-    dialog.querySelector('.anno-dialog__badge').addEventListener('click', function () {
-      const text = dialog.querySelector('.anno-dialog__selector').textContent;
-      if (text) copyText(text).then(function () { toast('选择器已复制'); });
+
+    const textarea = dialog.querySelector('.anno-dialog__textarea');
+    textarea.addEventListener('input', function () {
+      syncTextareaUI(textarea);
+      if (state.pendingAnnotation) state.pendingAnnotation.draftDirty = true;
     });
-    // 阻止对话框内的所有键盘事件向外冒泡到宿主页面，防止触发网页快捷键
+
+    // 对话框内统一处理键盘事件，并阻止向外冒泡触发宿主页面快捷键
     dialog.addEventListener('keydown', function (e) {
       e.stopPropagation();
       e.stopImmediatePropagation();
+
+      if (e.isComposing || e.keyCode === 229) return;
+
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        cancelAnnotation();
+        return;
+      }
+
+      const inTextarea = (e.target === textarea);
+      if (e.key === 'Enter' && inTextarea && (!e.shiftKey || e.metaKey || e.ctrlKey)) {
+        e.preventDefault();
+        saveCurrentAnnotation();
+        return;
+      }
+
+      // 方向键切换层级：Alt+方向键随时可用；输入框为空或焦点不在输入框时，直接按方向键即可
+      if (e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        const allowPlainArrows = !inTextarea || textarea.value.length === 0;
+        if (e.altKey || allowPlainArrows) {
+          e.preventDefault();
+          if (e.key === 'ArrowUp') selectParentElement();
+          else if (e.key === 'ArrowDown') selectChildElement();
+          else if (e.key === 'ArrowLeft') selectSiblingElement('left');
+          else if (e.key === 'ArrowRight') selectSiblingElement('right');
+        }
+      }
     });
     dialog.addEventListener('keyup', function (e) {
       e.stopPropagation();
@@ -627,35 +665,22 @@
       e.stopImmediatePropagation();
     });
 
-    const textarea = dialog.querySelector('.anno-dialog__textarea');
-    textarea.addEventListener('keydown', function (e) {
-      if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); saveCurrentAnnotation(); }
-      else if (e.key === 'Escape') { e.preventDefault(); cancelAnnotation(); }
-    });
-
     (document.body || document.documentElement).appendChild(overlayHost);
   }
 
-  function destroyOverlay() {
-    if (overlayHost && overlayHost.parentNode) overlayHost.parentNode.removeChild(overlayHost);
-    overlayHost = null; shadowRoot = null; hoverBox = null; dialog = null;
-  }
-
-  // ── 页面级样式（光标 / hover / 选中描边） ──────────────────
+  // ── 页面级样式（仅控制标注模式光标，不污染元素自身样式） ──────
   function ensurePageStyle() {
-    if (injectedPageStyle) return;
+    if (injectedPageStyle && injectedPageStyle.isConnected) return;
     injectedPageStyle = document.createElement('style');
     injectedPageStyle.id = '__anno_page_style__';
     injectedPageStyle.textContent = `
       html.__anno_inspecting,
       html.__anno_inspecting * { cursor: crosshair !important; }
-      [data-anno-hover] { outline: 2px solid #6366f1 !important; outline-offset: 2px !important; background-color: rgba(99,102,241,0.10) !important; }
-      .anno-selected { outline: 2px solid #6366f1 !important; outline-offset: 2px !important; }
     `;
     (document.head || document.documentElement).appendChild(injectedPageStyle);
   }
 
-  // ── 悬停框 ────────────────────────────────────────────────
+  // ── 悬停框 & 选中框 ───────────────────────────────────────
   function getHoverLabel(payload) {
     const tag = String(payload && payload.tagName || '').toLowerCase();
     const text = String(payload && payload.textContent || '').replace(/\s+/g, ' ').trim();
@@ -663,18 +688,38 @@
     return (tag || 'element') + labelText + (payload.selector ? ' · ' + payload.selector : '');
   }
 
+  function applyBoxPosition(box, rect, labelText) {
+    if (!box || !rect) return;
+    box.style.display = 'block';
+    box.style.left = rect.left + 'px';
+    box.style.top = rect.top + 'px';
+    box.style.width = Math.max(1, rect.width) + 'px';
+    box.style.height = Math.max(1, rect.height) + 'px';
+
+    const label = box.querySelector('.anno-hover-box__label');
+    if (!label) return;
+    if (!labelText) {
+      label.style.display = 'none';
+      return;
+    }
+    label.style.display = 'block';
+    label.textContent = labelText;
+
+    const nearTop = rect.top < 32;
+    const nearBottom = (rect.top + rect.height) > (window.innerHeight - 32);
+    const nearRight = rect.left > (window.innerWidth - 260);
+
+    label.classList.toggle('is-inside', nearTop && nearBottom);
+    label.classList.toggle('is-below', nearTop && !nearBottom);
+    label.classList.toggle('is-right', nearRight && !(nearTop && nearBottom));
+  }
+
   function showHover(payload) {
     if (!state.inspecting || (dialog && dialog.style.display === 'flex')) return;
     ensureOverlay();
     const rect = payload && payload.rect;
     if (!rect || !hoverBox) return;
-    const label = hoverBox.querySelector('.anno-hover-box__label');
-    if (label) label.textContent = getHoverLabel(payload);
-    hoverBox.style.display = 'block';
-    hoverBox.style.left = rect.left + 'px';
-    hoverBox.style.top = rect.top + 'px';
-    hoverBox.style.width = Math.max(1, rect.width) + 'px';
-    hoverBox.style.height = Math.max(1, rect.height) + 'px';
+    applyBoxPosition(hoverBox, rect, getHoverLabel(payload));
   }
 
   function hideHover() {
@@ -682,14 +727,41 @@
     hoverBox.style.display = 'none';
   }
 
-  function clearHover() {
-    if (state.lastHovered) {
-      try { state.lastHovered.removeAttribute('data-anno-hover'); } catch (_) {}
+  function showSelectedBox(el, labelText, pulse) {
+    if (!el || !el.isConnected) {
+      hideSelectedBox();
+      return;
     }
+    ensureOverlay();
+    const rect = el.getBoundingClientRect();
+    applyBoxPosition(selectedBox, rect, labelText || '');
+    if (pulse) {
+      selectedBox.classList.remove('is-pulse');
+      void selectedBox.offsetWidth;
+      selectedBox.classList.add('is-pulse');
+    } else {
+      selectedBox.classList.remove('is-pulse');
+    }
+  }
+
+  function hideSelectedBox() {
+    if (state.focusRaf) {
+      cancelAnimationFrame(state.focusRaf);
+      state.focusRaf = 0;
+    }
+    if (state.focusTimer) {
+      clearTimeout(state.focusTimer);
+      state.focusTimer = 0;
+    }
+    if (selectedBox) {
+      selectedBox.style.display = 'none';
+      selectedBox.classList.remove('is-pulse');
+    }
+  }
+
+  function clearHover() {
     state.lastHovered = null;
     state.lastHoverSelector = '';
-    state.forcedHoverTarget = null;
-    state.forcedHoverPoint = null;
     hideHover();
   }
 
@@ -699,13 +771,7 @@
     if (!selector) return;
     const rect = el.getBoundingClientRect();
 
-    if (state.lastHovered !== el) {
-      if (state.lastHovered) {
-        try { state.lastHovered.removeAttribute('data-anno-hover'); } catch (_) {}
-      }
-      try { el.setAttribute('data-anno-hover', ''); } catch (_) {}
-      state.lastHovered = el;
-    }
+    state.lastHovered = el;
 
     if (
       selector === state.lastHoverSelector &&
@@ -732,10 +798,21 @@
   }
 
   // ── 标注弹窗 ──────────────────────────────────────────────
+  function syncTextareaUI(textarea) {
+    if (!textarea) return;
+    textarea.style.height = 'auto';
+    const next = Math.min(Math.max(textarea.scrollHeight, 28), 160);
+    textarea.style.height = next + 'px';
+    const saveBtn = dialog && dialog.querySelector('.anno-dialog__save');
+    if (saveBtn) {
+      saveBtn.classList.toggle('is-empty', textarea.value.trim().length === 0);
+    }
+  }
+
   function positionDialog(rect) {
     if (!dialog) return;
-    const panelWidth = 340;
-    const panelHeight = dialog.offsetHeight || 220;
+    const panelWidth = dialog.offsetWidth || Math.min(300, window.innerWidth - 24);
+    const panelHeight = dialog.offsetHeight || 44;
     const gap = 12;
     const margin = 12;
 
@@ -768,35 +845,20 @@
     dialog.style.top = clamp(top, margin, maxTop) + 'px';
   }
 
-  function renderInfoPreview(ctx) {
-    const info = dialog.querySelector('.anno-dialog__info');
-    if (!info || !ctx) { if (info) info.style.display = 'none'; return; }
-    const rows = [];
-    rows.push('<div class="anno-dialog__info-row"><b>选择器</b> ' + escapeHtml(ctx.selector) + '</div>');
-    rows.push('<div class="anno-dialog__info-row"><b>标签</b> &lt;' + escapeHtml(ctx.tag) + '&gt;' + (ctx.id ? ' #' + escapeHtml(ctx.id) : '') + '</div>');
-    if (ctx.directText || ctx.textContent) {
-      rows.push('<div class="anno-dialog__info-row"><b>文本</b> ' + escapeHtml((ctx.directText || ctx.textContent).substring(0, 80)) + '</div>');
-    }
-    if (ctx.value) rows.push('<div class="anno-dialog__info-row"><b>值</b> ' + escapeHtml(ctx.value) + '</div>');
-    if (ctx.placeholder) rows.push('<div class="anno-dialog__info-row"><b>placeholder</b> ' + escapeHtml(ctx.placeholder) + '</div>');
-    if (ctx.ariaLabel) rows.push('<div class="anno-dialog__info-row"><b>aria-label</b> ' + escapeHtml(ctx.ariaLabel) + '</div>');
-    if (ctx.role) rows.push('<div class="anno-dialog__info-row"><b>role</b> ' + escapeHtml(ctx.role) + '</div>');
-    if (ctx.href) rows.push('<div class="anno-dialog__info-row"><b>href</b> ' + escapeHtml(ctx.href) + '</div>');
-    rows.push('<div class="anno-dialog__info-row"><b>尺寸</b> ' + ctx.rect.width + '×' + ctx.rect.height + ' @ (' + ctx.rect.left + ', ' + ctx.rect.top + ')</div>');
-    info.innerHTML = rows.join('');
-    info.style.display = 'flex';
-  }
-
-  function selectElement(el) {
+  function selectElement(el, options) {
+    const preserveDraft = Boolean(options && options.preserveDraft);
     ensureOverlay();
-    const prev = document.querySelectorAll('.anno-selected');
-    prev.forEach(function (n) { n.classList.remove('anno-selected'); });
-    try { el.classList.add('anno-selected'); } catch (_) {}
 
     const ctx = captureElementContext(el);
     if (!ctx) return;
 
-    const key = STORAGE_PREFIX + (state.topPageKey || PAGE_KEY);
+    const currentDraft = (preserveDraft && dialog && state.pendingAnnotation && state.pendingAnnotation.draftDirty)
+      ? dialog.querySelector('.anno-dialog__textarea').value
+      : null;
+
+    showSelectedBox(el, '', false);
+
+    const key = STORAGE_PREFIX + getStoragePageKey();
     chrome.storage.local.get(key, function (result) {
       cache = Array.isArray(result[key]) ? result[key] : [];
 
@@ -810,25 +872,40 @@
         rect: ctx.rect,
       };
 
-      showDialog(ctx.selector, meta, el, ctx);
+      showDialog(ctx.selector, meta, el, ctx, currentDraft);
     });
   }
 
-  function showDialog(selector, meta, element, ctx) {
+  function showDialog(selector, meta, element, ctx, preservedDraft) {
     ensureOverlay();
     hideHover();
+
+    // 通知其他 frame 关闭可能打开的弹窗
+    try {
+      chrome.runtime.sendMessage({ type: 'DIALOG_OPENED', sourceFrameToken: FRAME_TOKEN });
+    } catch (_) {}
 
     const list = readLocalCache();
     const existingIdx = list.findIndex(function (a) { return a.selector === selector; });
     const existing = existingIdx >= 0 ? list[existingIdx] : null;
 
-    dialog.querySelector('.anno-dialog__selector').textContent = selector;
-    dialog.querySelector('.anno-dialog__textarea').value = existing ? (existing.description || '') : '';
-    renderInfoPreview(ctx || (element ? captureElementContext(element) : null));
+    const textarea = dialog.querySelector('.anno-dialog__textarea');
+    const saveBtn = dialog.querySelector('.anno-dialog__save');
+
+    if (preservedDraft !== null && preservedDraft !== undefined) {
+      textarea.value = preservedDraft;
+    } else {
+      textarea.value = existing ? (existing.description || '') : '';
+    }
+    if (saveBtn) {
+      saveBtn.title = existing ? '更新 (Enter)' : '保存 (Enter)';
+    }
 
     dialog.style.display = 'flex';
-    positionDialog(meta && meta.rect);
-    setTimeout(function () { dialog.querySelector('.anno-dialog__textarea').focus(); }, 0);
+    syncTextareaUI(textarea);
+    const rect = element ? element.getBoundingClientRect() : (meta && meta.rect);
+    positionDialog(rect);
+    setTimeout(function () { textarea.focus(); }, 0);
 
     state.pendingAnnotation = {
       selector: selector,
@@ -836,6 +913,7 @@
       element: element || null,
       context: ctx || (element ? captureElementContext(element) : null),
       existingIdx: existingIdx,
+      draftDirty: preservedDraft !== null && preservedDraft !== undefined,
     };
   }
 
@@ -843,14 +921,8 @@
     if (dialog) dialog.style.display = 'none';
   }
 
-  function clearIframeSelection() {
-    document.querySelectorAll('.anno-selected').forEach(function (el) {
-      el.classList.remove('anno-selected');
-    });
-  }
-
   function cancelAnnotation() {
-    clearIframeSelection();
+    hideSelectedBox();
     hideDialog();
     state.pendingAnnotation = null;
   }
@@ -858,15 +930,17 @@
   function buildAnnotationObject(description) {
     const pending = state.pendingAnnotation;
     const ctx = pending.context || {};
+    const currentUrl = getCurrentPageUrl();
+    const currentKey = getStoragePageKey();
     return {
       id: 'ann_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
       description: description,
       selector: pending.selector,
       meta: pending.meta || null,
       context: ctx,
-      pageUrl: PAGE_URL,
-      pageTitle: document.title || PAGE_URL,
-      pageKey: PAGE_KEY,
+      pageUrl: currentUrl,
+      pageTitle: document.title || currentUrl,
+      pageKey: currentKey,
       timestamp: new Date().toISOString(),
     };
   }
@@ -876,13 +950,14 @@
     const description = dialog.querySelector('.anno-dialog__textarea').value.trim();
     if (!description) { toast('请先输入描述内容', true); return; }
 
+    const isUpdate = state.pendingAnnotation.existingIdx >= 0;
     const annotation = buildAnnotationObject(description);
     persistAnnotation(annotation, state.pendingAnnotation.existingIdx);
 
-    clearIframeSelection();
+    hideSelectedBox();
     hideDialog();
     state.pendingAnnotation = null;
-    toast('已保存到侧栏');
+    toast(isUpdate ? '已更新标注' : '已保存到侧栏');
   }
 
   function copyCurrentContext() {
@@ -893,28 +968,19 @@
   }
 
   // ── 层级与同级调整（ArrowUp / ArrowDown / ArrowLeft / ArrowRight） ───────────────────
-  function isElementVisible(el) {
-    try {
-      const style = window.getComputedStyle(el);
-      return style.display !== 'none' && style.visibility !== 'hidden' && el.getBoundingClientRect().width > 1;
-    } catch (_) {
-      return false;
-    }
-  }
-
   function selectParentElement() {
     if (!state.pendingAnnotation || !state.pendingAnnotation.element) return;
     const parentEl = state.pendingAnnotation.element.parentElement;
     if (parentEl && parentEl !== document.body && parentEl !== document.documentElement) {
-      selectElement(parentEl);
+      selectElement(parentEl, { preserveDraft: true });
     }
   }
 
   function selectChildElement() {
     if (!state.pendingAnnotation || !state.pendingAnnotation.element) return;
     const children = Array.from(state.pendingAnnotation.element.children);
-    const visibleChild = children.find(isElementVisible);
-    if (visibleChild) selectElement(visibleChild);
+    const visibleChild = children.find(isInspectable);
+    if (visibleChild) selectElement(visibleChild, { preserveDraft: true });
   }
 
   function selectSiblingElement(direction) {
@@ -930,16 +996,16 @@
     if (direction === 'left') {
       for (let i = currentIndex - 1; i >= 0; i--) {
         const sibling = siblings[i];
-        if (isElementVisible(sibling)) {
-          selectElement(sibling);
+        if (isInspectable(sibling)) {
+          selectElement(sibling, { preserveDraft: true });
           break;
         }
       }
     } else if (direction === 'right') {
       for (let i = currentIndex + 1; i < siblings.length; i++) {
         const sibling = siblings[i];
-        if (isElementVisible(sibling)) {
-          selectElement(sibling);
+        if (isInspectable(sibling)) {
+          selectElement(sibling, { preserveDraft: true });
           break;
         }
       }
@@ -954,7 +1020,8 @@
   }
 
   function persistAnnotation(annotation, existingIdx) {
-    const key = STORAGE_PREFIX + (state.topPageKey || PAGE_KEY);
+    const pageKey = getStoragePageKey();
+    const key = STORAGE_PREFIX + pageKey;
     chrome.storage.local.get(key, function (result) {
       let list = Array.isArray(result[key]) ? result[key] : [];
       if (Number.isInteger(existingIdx) && existingIdx >= 0 && existingIdx < list.length) {
@@ -975,7 +1042,7 @@
       patch[key] = list;
       chrome.storage.local.set(patch, function () {
         try {
-          chrome.runtime.sendMessage({ type: 'ANNOTATION_SAVED', pageKey: (state.topPageKey || PAGE_KEY), annotation: annotation });
+          chrome.runtime.sendMessage({ type: 'ANNOTATION_SAVED', pageKey: pageKey, annotation: annotation });
         } catch (_) {}
       });
     });
@@ -1084,24 +1151,28 @@
     return target === overlayHost || (overlayHost && overlayHost.contains(target));
   }
 
+  function isExtensionAlive() {
+    try {
+      return Boolean(chrome && chrome.runtime && chrome.runtime.id);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function retireIfInvalidated() {
+    if (isExtensionAlive()) return false;
+    stopInspecting();
+    if (overlayHost && overlayHost.isConnected) overlayHost.remove();
+    return true;
+  }
+
   function onPointerMove(e) {
     if (!state.inspecting) return;
+    if (retireIfInvalidated()) return;
     if (isOverlayTarget(e.target)) return;
-    if (
-      state.forcedHoverTarget &&
-      state.forcedHoverPoint &&
-      Math.abs(e.clientX - state.forcedHoverPoint.x) <= 4 &&
-      Math.abs(e.clientY - state.forcedHoverPoint.y) <= 4 &&
-      containsPoint(state.forcedHoverTarget, e.clientX, e.clientY)
-    ) {
-      state.pendingHoverTarget = state.forcedHoverTarget;
-    } else {
-      state.forcedHoverTarget = null;
-      state.forcedHoverPoint = null;
-      state.pendingHoverTarget = e.shiftKey
-        ? (e.target.nodeType === 3 ? e.target.parentElement : e.target)
-        : getPreferredElement(e.target);
-    }
+    state.pendingHoverTarget = e.shiftKey
+      ? (e.target.nodeType === 3 ? e.target.parentElement : e.target)
+      : getPreferredElement(e.target);
     if (!state.pendingHoverTarget) { clearHover(); return; }
     if (state.hoverRaf) return;
     state.hoverRaf = window.requestAnimationFrame(function () {
@@ -1115,16 +1186,31 @@
     clearHover();
   }
 
+  function onViewportChange() {
+    if (!state.inspecting) return;
+    hideHover();
+    if (state.pendingAnnotation && state.pendingAnnotation.element && dialog && dialog.style.display === 'flex') {
+      const el = state.pendingAnnotation.element;
+      if (el.isConnected) {
+        showSelectedBox(el, '', false);
+        positionDialog(el.getBoundingClientRect());
+      } else {
+        hideSelectedBox();
+      }
+    }
+  }
+
   function onClick(e) {
     if (!state.inspecting) return;
+    if (retireIfInvalidated()) return;
     if (isOverlayTarget(e.target)) return;
     e.preventDefault();
     e.stopPropagation();
     e.stopImmediatePropagation();
 
-    const target = state.forcedHoverTarget && containsPoint(state.forcedHoverTarget, e.clientX, e.clientY)
-      ? state.forcedHoverTarget
-      : (e.shiftKey ? (e.target.nodeType === 3 ? e.target.parentElement : e.target) : getPreferredElement(e.target));
+    const target = e.shiftKey
+      ? (e.target.nodeType === 3 ? e.target.parentElement : e.target)
+      : getPreferredElement(e.target);
     if (!target) return;
 
     selectElement(target);
@@ -1132,20 +1218,15 @@
 
   function onKeyEvent(e) {
     if (!state.inspecting) return;
+    if (retireIfInvalidated()) return;
 
-    // 如果事件是在标注对话框/遮罩层内部触发的，放行，不做任何拦截
+    // 如果事件是在标注对话框/遮罩层内部触发的，交由 dialog 自身处理
     if (isOverlayTarget(e.target)) {
       return;
     }
 
-    // 允许浏览器级控制快捷键：刷新页面 (F5, Cmd+R, Ctrl+R)、打开开发者工具 (F12, Cmd+Opt+I, Ctrl+Shift+I) 等
-    const isReload = e.key === 'F5' ||
-      ((e.key === 'r' || e.key === 'R') && (e.metaKey || e.ctrlKey));
-    const isDevTools = e.key === 'F12' ||
-      ((e.key === 'i' || e.key === 'I') && (
-        (e.metaKey && e.altKey) || (e.ctrlKey && e.shiftKey)
-      ));
-    if (isReload || isDevTools) {
+    // 允许常见浏览器级快捷键与扩展自身快捷键（含 Alt+Shift+B 等）
+    if (e.key === 'F5' || e.key === 'F12' || e.metaKey || e.ctrlKey || e.altKey) {
       return;
     }
 
@@ -1179,15 +1260,16 @@
       }
     }
 
-    // 对于其他所有网页上的按键事件，一律拦截，阻止传播和默认行为（彻底禁用网页所有快捷键和键盘导航，如 PPT 换页、全屏等）
+    // 对于其他网页上的单键快捷键，一律拦截，避免触发网页自带快捷键（如空格翻页、全屏等）
     e.preventDefault();
     e.stopPropagation();
     e.stopImmediatePropagation();
   }
 
-  // ── 开关注标注模式 ────────────────────────────────────────
+  // ── 开关标注模式 ──────────────────────────────────────────
   function blockPageInteraction(e) {
     if (!state.inspecting) return;
+    if (retireIfInvalidated()) return;
     if (isOverlayTarget(e.target)) return;
     e.preventDefault();
     e.stopPropagation();
@@ -1204,6 +1286,8 @@
     document.addEventListener('pointermove', onPointerMove, true);
     document.addEventListener('mouseleave', onPointerLeave, true);
     document.addEventListener('click', onClick, true);
+    window.addEventListener('scroll', onViewportChange, { capture: true, passive: true });
+    window.addEventListener('resize', onViewportChange, { passive: true });
 
     document.addEventListener('mousedown', blockPageInteraction, true);
     document.addEventListener('mouseup', blockPageInteraction, true);
@@ -1225,6 +1309,8 @@
     document.removeEventListener('pointermove', onPointerMove, true);
     document.removeEventListener('mouseleave', onPointerLeave, true);
     document.removeEventListener('click', onClick, true);
+    window.removeEventListener('scroll', onViewportChange, { capture: true });
+    window.removeEventListener('resize', onViewportChange);
 
     document.removeEventListener('mousedown', blockPageInteraction, true);
     document.removeEventListener('mouseup', blockPageInteraction, true);
@@ -1236,7 +1322,6 @@
     document.removeEventListener('dblclick', blockPageInteraction, true);
 
     clearHover();
-    clearIframeSelection();
     cancelAnnotation();
 
     broadcastState();
@@ -1248,24 +1333,51 @@
   }
 
   function broadcastState() {
+    if (!IS_TOP_FRAME) return;
     try {
-      chrome.runtime.sendMessage({ type: 'ANNOTATION_STATE', state: state.inspecting, pageKey: (state.topPageKey || PAGE_KEY) });
+      chrome.runtime.sendMessage({ type: 'ANNOTATION_STATE', state: state.inspecting, pageKey: getStoragePageKey() });
     } catch (_) {}
   }
 
-  // ── 定位高亮（侧栏点击时） ────────────────────────────────
+  // ── 定位高亮（侧栏点击时，无论是否处于标注模式都可工作） ──
   function focusBySelector(selector) {
     let el = null;
     try { el = document.querySelector(selector); } catch (_) { el = null; }
-    if (!el) { toast('未在页面上找到该元素', true); return; }
+    if (!el) return false;
+
     try { el.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' }); } catch (_) {}
-    const prev = document.querySelectorAll('.anno-selected');
-    prev.forEach(function (n) { n.classList.remove('anno-selected'); });
-    el.classList.add('anno-selected');
-    const rect = el.getBoundingClientRect();
-    ensureOverlay();
-    showHover({ selector: selector, tagName: el.tagName, textContent: (el.textContent || '').trim().substring(0, 60), rect: { left: rect.left, top: rect.top, width: rect.width, height: rect.height } });
-    setTimeout(hideHover, 1800);
+
+    const labelText = getHoverLabel({
+      selector: selector,
+      tagName: el.tagName,
+      textContent: (el.textContent || '').trim().substring(0, 60),
+    });
+
+    hideSelectedBox();
+    showSelectedBox(el, labelText, true);
+
+    // 在平滑滚动期间持续追踪元素位置，确保高亮框精准贴合
+    const trackUntil = performance.now() + 700;
+    function trackFrame() {
+      if (!el.isConnected) { hideSelectedBox(); return; }
+      applyBoxPosition(selectedBox, el.getBoundingClientRect(), labelText);
+      if (performance.now() < trackUntil) {
+        state.focusRaf = requestAnimationFrame(trackFrame);
+      } else {
+        state.focusRaf = 0;
+      }
+    }
+    state.focusRaf = requestAnimationFrame(trackFrame);
+
+    state.focusTimer = setTimeout(function () {
+      state.focusTimer = 0;
+      // 若当前没有正在编辑的标注弹窗，自动收起定位高亮框
+      if (!state.pendingAnnotation) {
+        hideSelectedBox();
+      }
+    }, 1900);
+
+    return true;
   }
 
   // ── 消息接口 ──────────────────────────────────────────────
@@ -1274,7 +1386,7 @@
     if (msg.topPageKey) {
       state.topPageKey = msg.topPageKey;
     }
-    const currentKey = state.topPageKey || PAGE_KEY;
+    const currentKey = getStoragePageKey();
     switch (msg.type) {
       case 'PING':
         sendResponse({ ok: true, pageKey: currentKey });
@@ -1293,9 +1405,17 @@
       case 'GET_STATE':
         sendResponse({ ok: true, state: state.inspecting, pageKey: currentKey });
         return false;
-      case 'FOCUS_ANNOTATION':
-        focusBySelector(msg.selector);
-        sendResponse({ ok: true });
+      case 'FOCUS_ANNOTATION': {
+        const found = focusBySelector(msg.selector);
+        if (found || !msg.onlyIfFound) {
+          sendResponse({ ok: true, found: found });
+        }
+        return false;
+      }
+      case 'CLOSE_DIALOG_IF_OTHER':
+        if (msg.sourceFrameToken && msg.sourceFrameToken !== FRAME_TOKEN && state.pendingAnnotation) {
+          cancelAnnotation();
+        }
         return false;
       default:
         return false;

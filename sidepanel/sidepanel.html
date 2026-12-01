@@ -7,6 +7,10 @@
   <link rel="stylesheet" href="sidepanel.css" />
 </head>
 <body>
+  <main class="list" id="list">
+    <!-- 标注卡片 / 空状态由 JS 渲染 -->
+  </main>
+
   <section class="toolbar">
     <button id="toggleBtn" class="tb-btn toggle-btn is-off" type="button" title="开启/关闭网页标注模式">
       <span class="toggle-btn__dot"></span>
@@ -14,17 +18,16 @@
     </button>
     <button id="copyAllBtn" class="tb-btn" type="button" title="把全部标注导出为文本并复制">
       <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-      复制全部
+      <span class="copy-all-text">复制全部</span>
     </button>
     <button id="clearBtn" class="tb-btn tb-btn--danger" type="button" title="清空当前页面的全部标注">
       <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
       清空
     </button>
+    <button id="shortcutBtn" class="tb-btn tb-btn--icon" type="button" title="自定义快捷键" aria-label="自定义快捷键">
+      <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2.5"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M18 13h.01M9 13h6"/></svg>
+    </button>
   </section>
-
-  <main class="list" id="list">
-    <!-- 标注卡片 / 空状态由 JS 渲染 -->
-  </main>
 
   <script src="sidepanel.js"></script>
 </body>

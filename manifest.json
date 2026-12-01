@@ -49,10 +49,10 @@
   "commands": {
     "toggle-annotation": {
       "suggested_key": {
-        "default": "Ctrl+Shift+A",
-        "mac": "Command+Shift+A"
+        "default": "Alt+Shift+B",
+        "mac": "MacCtrl+Shift+B"
       },
-      "description": "开启/关闭网页标注模式"
+      "description": "开启/关闭侧栏与网页标注模式"
     }
   }
 }
