@@ -104,6 +104,10 @@ background-color: rgb(99, 102, 241);
 - 不能在浏览器内置页面（`chrome://`、扩展商店页）上使用，扩展会给出提示。
 - 标注按页面（origin + pathname）分组，存储在 `chrome.storage.local`。
 
+## 开源协议
+
+本项目基于 [MIT License](./LICENSE) 开源。
+
 ---
 
 <p align="center">
