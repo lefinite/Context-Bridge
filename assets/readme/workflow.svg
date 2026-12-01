@@ -1,62 +1,70 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="220" viewBox="0 0 1200 220" role="img" aria-labelledby="flowTitle flowDesc">
-  <title id="flowTitle">ContextBridge 工作流程</title>
-  <desc id="flowDesc">四步流程：点击图标展开侧栏、悬停拾取元素、写下修改需求、复制全部粘贴给 AI。</desc>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="192" viewBox="0 0 1200 192" role="img" aria-labelledby="flowTitle flowDesc">
+  <title id="flowTitle">ContextBridge 三步流程</title>
+  <desc id="flowDesc">三步完成标注到 AI 交付：点选元素、写明需求、复制给 AI。</desc>
 
   <defs>
-    <marker id="flowArrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-      <path d="M0 0 L10 5 L0 10 z" fill="#4f46e5"/>
-    </marker>
+    <linearGradient id="iconTint" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#eef0ff"/>
+      <stop offset="100%" stop-color="#e3e6ff"/>
+    </linearGradient>
   </defs>
 
-  <rect width="1200" height="220" rx="22" fill="#0d0f14"/>
+  <!-- Canvas -->
+  <rect x="1" y="1" width="1198" height="190" rx="22" fill="#f7f7fb" stroke="#e5e7f0" stroke-width="1.5"/>
 
   <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif">
 
-    <!-- Card 1 -->
-    <g transform="translate(80 50)">
-      <rect x="0" y="0" width="200" height="120" rx="14" fill="#141925" stroke="#2a3343" stroke-width="1.2"/>
-      <circle cx="34" cy="36" r="17" fill="#6366f1"/>
-      <text x="34" y="36" text-anchor="middle" dominant-baseline="central" font-size="16" font-weight="700" fill="#ffffff">1</text>
-      <text x="62" y="36" dominant-baseline="central" font-size="16" font-weight="600" fill="#f0f2f8">点击图标</text>
-      <text x="24" y="78" font-size="12.5" fill="#8892a6">展开侧栏</text>
-      <text x="24" y="96" font-size="12.5" fill="#8892a6">进入标注模式</text>
+    <!-- Step 1: 点选元素 -->
+    <g transform="translate(64 36)">
+      <rect x="0" y="0" width="316" height="120" rx="16" fill="#ffffff" stroke="#e4e6f0" stroke-width="1.5"/>
+      <rect x="24" y="28" width="64" height="64" rx="14" fill="url(#iconTint)"/>
+      <!-- 4-corner selection icon -->
+      <g stroke="#4f46e5" stroke-width="2.6" fill="none" stroke-linecap="round">
+        <path d="M40 50 L40 42 L48 42"/>
+        <path d="M64 42 L72 42 L72 50"/>
+        <path d="M72 66 L72 74 L64 74"/>
+        <path d="M48 74 L40 74 L40 66"/>
+      </g>
+      <circle cx="56" cy="58" r="3.5" fill="#4f46e5"/>
+      <text x="112" y="46" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="16" font-weight="600" fill="#6366f1">01</text>
+      <text x="112" y="78" font-size="24" font-weight="600" fill="#181b26">点选元素</text>
     </g>
 
-    <!-- Card 2 -->
-    <g transform="translate(360 50)">
-      <rect x="0" y="0" width="200" height="120" rx="14" fill="#141925" stroke="#2a3343" stroke-width="1.2"/>
-      <circle cx="34" cy="36" r="17" fill="#6366f1"/>
-      <text x="34" y="36" text-anchor="middle" dominant-baseline="central" font-size="16" font-weight="700" fill="#ffffff">2</text>
-      <text x="62" y="36" dominant-baseline="central" font-size="16" font-weight="600" fill="#f0f2f8">拾取元素</text>
-      <text x="24" y="78" font-size="12.5" fill="#8892a6">鼠标悬停高亮</text>
-      <text x="24" y="96" font-size="12.5" fill="#8892a6">点击选中控件</text>
+    <!-- Arrow 1 -> 2 -->
+    <g stroke="#818cf8" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <line x1="398" y1="96" x2="424" y2="96"/>
+      <path d="M417 89 L425 96 L417 103"/>
     </g>
 
-    <!-- Card 3 -->
-    <g transform="translate(640 50)">
-      <rect x="0" y="0" width="200" height="120" rx="14" fill="#141925" stroke="#2a3343" stroke-width="1.2"/>
-      <circle cx="34" cy="36" r="17" fill="#6366f1"/>
-      <text x="34" y="36" text-anchor="middle" dominant-baseline="central" font-size="16" font-weight="700" fill="#ffffff">3</text>
-      <text x="62" y="36" dominant-baseline="central" font-size="16" font-weight="600" fill="#f0f2f8">写下需求</text>
-      <text x="24" y="78" font-size="12.5" fill="#8892a6">描述你想怎么改</text>
-      <text x="24" y="96" font-size="12.5" fill="#8892a6">保存到侧栏</text>
+    <!-- Step 2: 写明需求 -->
+    <g transform="translate(442 36)">
+      <rect x="0" y="0" width="316" height="120" rx="16" fill="#ffffff" stroke="#e4e6f0" stroke-width="1.5"/>
+      <rect x="24" y="28" width="64" height="64" rx="14" fill="url(#iconTint)"/>
+      <!-- Note & edit lines icon -->
+      <rect x="40" y="43" width="32" height="34" rx="6" fill="none" stroke="#4f46e5" stroke-width="2.4"/>
+      <line x1="48" y1="54" x2="64" y2="54" stroke="#4f46e5" stroke-width="2.4" stroke-linecap="round"/>
+      <line x1="48" y1="64" x2="59" y2="64" stroke="#818cf8" stroke-width="2.4" stroke-linecap="round"/>
+      <text x="112" y="46" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="16" font-weight="600" fill="#6366f1">02</text>
+      <text x="112" y="78" font-size="24" font-weight="600" fill="#181b26">写明需求</text>
     </g>
 
-    <!-- Card 4 -->
-    <g transform="translate(920 50)">
-      <rect x="0" y="0" width="200" height="120" rx="14" fill="#141925" stroke="#2a3343" stroke-width="1.2"/>
-      <circle cx="34" cy="36" r="17" fill="#6366f1"/>
-      <text x="34" y="36" text-anchor="middle" dominant-baseline="central" font-size="16" font-weight="700" fill="#ffffff">4</text>
-      <text x="62" y="36" dominant-baseline="central" font-size="16" font-weight="600" fill="#f0f2f8">复制全部</text>
-      <text x="24" y="78" font-size="12.5" fill="#8892a6">粘贴给 Claude Code</text>
-      <text x="24" y="96" font-size="12.5" fill="#8892a6">AI 精准定位元素</text>
+    <!-- Arrow 2 -> 3 -->
+    <g stroke="#818cf8" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <line x1="776" y1="96" x2="802" y2="96"/>
+      <path d="M795 89 L803 96 L795 103"/>
     </g>
 
-    <!-- connectors -->
-    <g stroke="#4f46e5" stroke-width="2" fill="none">
-      <line x1="292" y1="110" x2="346" y2="110" marker-end="url(#flowArrow)"/>
-      <line x1="572" y1="110" x2="626" y2="110" marker-end="url(#flowArrow)"/>
-      <line x1="852" y1="110" x2="906" y2="110" marker-end="url(#flowArrow)"/>
+    <!-- Step 3: 复制给 AI -->
+    <g transform="translate(820 36)">
+      <rect x="0" y="0" width="316" height="120" rx="16" fill="#ffffff" stroke="#e4e6f0" stroke-width="1.5"/>
+      <rect x="24" y="28" width="64" height="64" rx="14" fill="url(#iconTint)"/>
+      <!-- Copy + AI spark icon -->
+      <rect x="46" y="48" width="22" height="24" rx="5" fill="none" stroke="#4f46e5" stroke-width="2.4"/>
+      <path d="M42 64 L40 64 C38.5 64 38 63 38 61.5 L38 44.5 C38 43 39 42 40.5 42 L57.5 42 C59 42 60 43 60 44.5" fill="none" stroke="#818cf8" stroke-width="2.2" stroke-linecap="round"/>
+      <path d="M71 42 L72.6 46.4 L77 48 L72.6 49.6 L71 54 L69.4 49.6 L65 48 L69.4 46.4 Z" fill="#4f46e5"/>
+      <text x="112" y="46" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="16" font-weight="600" fill="#6366f1">03</text>
+      <text x="112" y="78" font-size="24" font-weight="600" fill="#181b26">复制给 AI</text>
     </g>
+
   </g>
 </svg>

@@ -2,23 +2,23 @@
   <title id="mwTitle">README made with beautify-github-readme</title>
   <desc id="mwDesc">本 README 由 beautify-github-readme 技能设计制作。</desc>
 
-  <rect width="440" height="64" rx="14" fill="#0d0f14"/>
+  <rect x="1" y="1" width="438" height="62" rx="14" fill="#f7f7fb" stroke="#e4e6f0" stroke-width="1.5"/>
 
-  <text x="28" y="32" dominant-baseline="central" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" letter-spacing="1.5" font-weight="600" fill="#8892a6">README MADE WITH</text>
+  <text x="26" y="36" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5" letter-spacing="1.4" font-weight="600" fill="#6b7180">README MADE WITH</text>
 
   <!-- selection-frame motif -->
-  <g transform="translate(178 18)" stroke="#818cf8" stroke-width="2.4" fill="none" stroke-linecap="round">
-    <path d="M6 13 L6 6 L13 6"/>
-    <path d="M15 6 L22 6 L22 13"/>
-    <path d="M22 15 L22 22 L15 22"/>
-    <path d="M13 22 L6 22 L6 15"/>
+  <g transform="translate(178 18)" stroke="#4f46e5" stroke-width="2.2" fill="none" stroke-linecap="round">
+    <path d="M5 11 L5 5 L11 5"/>
+    <path d="M17 5 L23 5 L23 11"/>
+    <path d="M23 17 L23 23 L17 23"/>
+    <path d="M11 23 L5 23 L5 17"/>
   </g>
-  <circle cx="195" cy="32" r="2.6" fill="#818cf8"/>
+  <circle cx="192" cy="32" r="2.5" fill="#4f46e5"/>
 
-  <text x="212" y="32" dominant-baseline="central" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="14" font-weight="600" fill="#c4cad8">beautify-github-readme</text>
+  <text x="214" y="37" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="14" font-weight="600" fill="#181b26">beautify-github-readme</text>
 
   <!-- outbound arrow -->
-  <g transform="translate(396 22)" stroke="#6366f1" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <g transform="translate(398 22)" stroke="#6366f1" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
     <path d="M4 16 L16 4"/>
     <path d="M7 4 L16 4 L16 13"/>
   </g>
